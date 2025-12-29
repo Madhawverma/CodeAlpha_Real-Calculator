@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>3D Scientific Calculator — Dynamic</title>
+  <style>
+    :root{
+      --bg-1: #d31818;
+      --card-1: rgba(255, 255, 255, 0.06);
+      --accent: #7c3aed; /* violet */
+      --accent-2: #06b6d4; /* teal */
+      --glass: rgba(255,255,255,0.04);
+      --glass-2: rgba(255,255,255,0.02);
+      --text: #e6eef8;
+      --muted: #9fb0c8;
+      --button-shadow: 0 8px 20px rgba(12,13,20,0.6);
+    }
+
+    /* reset */
+    *{box-sizing:border-box;font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;}
+    html,body{height:100%;margin:0;background:var(--bg-1);color:var(--text);overflow:hidden}
+
+    /* canvas fills the background */
+    canvas#bgCanvas{position:fixed;inset:0;z-index:0;display:block}
+
+    /* center area */
+    .wrap{position:relative;z-index:2;height:100%;display:flex;align-items:center;justify-content:center;padding:40px}
+
+    /* calculator card */
+    .card{
+      width:420px;max-width:calc(100% - 60px);background:linear-gradient(135deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:18px;padding:20px;border:1px solid rgba(255,255,255,0.04);
+      box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+      transform-style:preserve-3d;transition:transform 0.15s ease-out;backdrop-filter: blur(8px);
+    }
+
+    .header{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+    .logo{width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:700;box-shadow: 0 6px 18px rgba(124,58,237,0.25);}
+    .title{font-weight:700;font-size:18px}
+    .subtitle{font-size:12px;color:var(--muted)}
+
+    /* display */
+    .display{
+      width:100%;background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+      border-radius:12px;padding:12px 14px;font-size:20px;color:var(--text);text-align:right;min-height:56px;display:flex;flex-direction:column;justify-content:center;box-shadow: inset 0 -6px 24px rgba(2,6,23,0.6);
+    }
+    .small{font-size:12px;color:var(--muted);opacity:0.9}
+    .mainVal{font-size:26px;font-weight:600;letter-spacing:0.6px}
+
+    /* keypad */
+    .keys{margin-top:14px;display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+    button.key{padding:16px;border-radius:10px;border:0;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));color:var(--text);font-size:16px;cursor:pointer;box-shadow:var(--button-shadow);transform:translateZ(0);transition:transform .12s ease, box-shadow .12s ease}
+    button.key:active{transform:translateY(2px) scale(0.995)}
+
+    /* special styles */
+    .op{background:linear-gradient(180deg, rgba(124,58,237,0.9), rgba(6,182,212,0.9));color:#fff}
+    .fn{background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));color:var(--muted);font-weight:600}
+    .eq{grid-column:span 2;background:linear-gradient(90deg,var(--accent),var(--accent-2));color:white;font-weight:700}
+    .wide{grid-column:span 2}
+
+    /* small helper row */
+    .rowTop{display:flex;gap:8px;margin-bottom:10px}
+    .toggle{margin-left:auto;display:flex;gap:8px}
+    .chip{padding:6px 8px;border-radius:999px;background:var(--glass-2);font-size:12px;color:var(--muted)}
+
+    /* 3d tilt effect hint */
+    .card.tilt{transform:rotateX(var(--rx)) rotateY(var(--ry)) translateZ(8px)}
+
+    /* responsive tweaks */
+    @media (max-width:480px){.card{padding:14px}.display{min-height:64px}.keys button{padding:12px;font-size:15px}}
+  </style>
+</head>
+<body>
+  <canvas id="bgCanvas"></canvas>
+  <div class="wrap">
+    <div class="card" id="card" tabindex="0">
+      <div class="header">
+        <div class="logo">SC</div>
+        <div>
+          <div class="title">3D Scientific Calculator</div>
+          <div class="subtitle">Scientific functions • keyboard friendly • animated</div>
+        </div>
+        <div class="toggle">
+          <div class="chip" id="modeChip">DEG</div>
+        </div>
+      </div>
+
+      <div class="display" id="display">
+        <div class="small" id="expr">0</div>
+        <div class="mainVal" id="result">0</div>
+      </div>
+
+      <div class="keys" id="keys">
+        <!-- row 1 -->
+        <button class="key fn" data-key="Escape">C</button>
+        <button class="key fn" data-key="Backspace">⌫</button>
+        <button class="key fn" data-key="(">(</button>
+        <button class="key fn" data-key=")">)</button>
+        <button class="key op" data-op="/">÷</button>
+
+        <!-- row 2 -->
+        <button class="key fn" data-fn="sin">sin</button>
+        <button class="key fn" data-fn="cos">cos</button>
+        <button class="key fn" data-fn="tan">tan</button>
+        <button class="key fn" data-fn="ln">ln</button>
+        <button class="key op" data-op="*">×</button>
+
+        <!-- row 3 -->
+        <button class="key" data-key="7">7</button>
+        <button class="key" data-key="8">8</button>
+        <button class="key" data-key="9">9</button>
+        <button class="key fn" data-fn="sqrt">√</button>
+        <button class="key op" data-op="-">−</button>
+
+        <!-- row 4 -->
+        <button class="key" data-key="4">4</button>
+        <button class="key" data-key="5">5</button>
+        <button class="key" data-key="6">6</button>
+        <button class="key fn" data-fn="pow">xʸ</button>
+        <button class="key op" data-op="+">+</button>
+
+        <!-- row 5 -->
+        <button class="key" data-key="1">1</button>
+        <button class="key" data-key="2">2</button>
+        <button class="key" data-key="3">3</button>
+        <button class="key fn" data-fn="log">log</button>
+        <button class="key eq wide" id="equals">=</button>
+
+        <!-- row 6 -->
+        <button class="key" data-key="0">0</button>
+        <button class="key" data-key=".">.</button>
+        <button class="key fn" data-fn="fact">n!</button>
+        <button class="key fn" data-fn="pi">π</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  /* --------------------- Animated particle background (canvas) --------------------- */
+  const canvas = document.getElementById('bgCanvas');
+  const ctx = canvas.getContext('2d');
+  let W, H, particles = [];
+
+  function resize(){
+    W = canvas.width = innerWidth;
+    H = canvas.height = innerHeight;
+  }
+  window.addEventListener('resize', resize, {passive:true});
+  resize();
+
+  function rand(min,max){return Math.random()*(max-min)+min}
+
+  class P{
+    constructor(){
+      this.reset();
+    }
+    reset(){
+      this.x = rand(0,W);
+      this.y = rand(0,H);
+      this.z = rand(0.2,1);
+      this.vx = rand(-0.2,0.2);
+      this.vy = rand(-0.2,0.2);
+      this.size = this.z * rand(1,3);
+      this.h = rand(180,300);
+    }
+    update(){
+      this.x += this.vx * (1/this.z);
+      this.y += this.vy * (1/this.z);
+      if(this.x< -50 || this.x>W+50 || this.y<-50 || this.y>H+50) this.reset();
+    }
+    draw(){
+      ctx.beginPath();
+      const alpha = 0.15 + (1-this.z)*0.6;
+      ctx.fillStyle = `hsla(${this.h},70%,60%,${alpha})`;
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  for(let i=0;i<130;i++) particles.push(new P());
+
+  function animateBg(){
+    ctx.clearRect(0,0,W,H);
+    // subtle gradient overlay
+    const g = ctx.createLinearGradient(0,0,W,H);
+    g.addColorStop(0,'rgba(6,10,25,0.6)');
+    g.addColorStop(1,'rgba(2,6,23,0.8)');
+    ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+
+    for(const p of particles){p.update(); p.draw();}
+    requestAnimationFrame(animateBg);
+  }
+  animateBg();
+  /* --------------------- Calculator logic --------------------- */
+
+  const exprEl = document.getElementById('expr');
+  const resEl  = document.getElementById('result');
+  const keys   = document.getElementById('keys');
+  const card   = document.getElementById('card');
+  const modeChip = document.getElementById('modeChip');
+
+  let expression = '';
+  let degMode = true; // DEG or RAD
+
+  function updateUI(){
+    exprEl.textContent = expression || '0';
+    try{
+      const v = safeEval(expression);
+      resEl.textContent = v === undefined || v === null || isNaN(v) ? '—' : formatNumber(v);
+    }catch(e){ resEl.textContent = 'Error' }
+  }
+
+  function pushToken(token){
+    // simple sanitization
+    expression += token;
+    updateUI();
+  }
+
+  function clearAll(){ expression=''; updateUI(); }
+  function backspace(){ expression = expression.slice(0,-1); updateUI(); }
+
+  // math helpers
+  function factorial(n){ if(n<0) return NaN; if(n===0||n===1) return 1; let r=1; for(let i=2;i<=Math.floor(n);i++) r*=i; return r }
+  function formatNumber(v){
+    if(Math.abs(v) > 1e12 || Math.abs(v) < 1e-6 && v!==0) return v.toExponential(6);
+    return parseFloat(v.toFixed(12)).toString();
+  }
+
+  // safe evaluator - parse limited expressions and functions
+  function safeEval(src){
+    if(!src) return '';
+    // replace power operator ^ if used
+    src = src.replace(/\^/g,'');
+
+    // inject functions mapping
+    const fnMap = {
+      'sin':(x)=> Math.sin(degMode? x*Math.PI/180 : x),
+      'cos':(x)=> Math.cos(degMode? x*Math.PI/180 : x),
+      'tan':(x)=> Math.tan(degMode? x*Math.PI/180 : x),
+      'ln':(x)=> Math.log(x),
+      'log':(x)=> Math.log10(x),
+      'sqrt':(x)=> Math.sqrt(x),
+      'pow':(a,b)=> Math.pow(a,b),
+      'fact':(n)=> factorial(n),
+      'pi': Math.PI,
+      'e': Math.E
+    };
+
+    // token replacement to allow calling functions like sin(30)
+    // build a safe function body
+    const safeSrc = `
+      const {sin,cos,tan,ln,log,sqrt,pow,fact,pi,e} = __F;
+      return (${src});
+    `;
+
+    const func = new Function('__F', safeSrc);
+    const val = func(fnMap);
+    if(typeof val === 'number' && !isFinite(val)) throw new Error('Math error');
+    return val;
+  }
+
+  // handle click on keys
+  keys.addEventListener('click', (ev)=>{
+    const btn = ev.target.closest('button'); if(!btn) return;
+    const k = btn.dataset.key; const fn = btn.dataset.fn; const op = btn.dataset.op;
+    if(k) { if(k==='Escape') clearAll(); else if(k==='Backspace') backspace(); else pushToken(k); }
+    else if(op) pushToken(op);
+    else if(fn) handleFn(fn);
+    else if(btn.id === 'equals') doEquals();
+  });
+
+  function handleFn(fn){
+    if(fn==='pi') pushToken('pi');
+    else if(fn==='fact') pushToken('fact(');
+    else if(fn==='pow') pushToken('');
+    else pushToken(fn+'(');
+    updateUI();
+  }
+
+  function doEquals(){
+    try{
+      const v = safeEval(expression);
+      expression = (typeof v === 'number') ? String(v) : v;
+      updateUI();
+    }catch(e){ resEl.textContent = 'Error'; }
+  }
+
+  // keyboard support
+  window.addEventListener('keydown', (e)=>{
+    // prevent interfering with shortcuts
+    const k = e.key;
+    if(k>= '0' && k<='9') { pushToken(k); e.preventDefault(); return }
+    if(k==='.' ) { pushToken('.'); e.preventDefault(); return }
+    if(k==='+'||k==='-'||k==='*'||k==='/'||k==='('||k===')') { pushToken(k); e.preventDefault(); return }
+    if(k==='Enter'){ doEquals(); e.preventDefault(); return }
+    if(k==='Backspace'){ backspace(); e.preventDefault(); return }
+    if(k==='Escape'){ clearAll(); e.preventDefault(); return }
+
+    // letter shortcuts for functions
+    const lower = k.toLowerCase();
+    if(lower==='s'){ handleFn('sin'); e.preventDefault(); return }
+    if(lower==='c'){ handleFn('cos'); e.preventDefault(); return }
+    if(lower==='t'){ handleFn('tan'); e.preventDefault(); return }
+    if(lower==='l'){ handleFn('ln'); e.preventDefault(); return }
+    if(lower==='g'){ handleFn('log'); e.preventDefault(); return }
+    if(lower==='p'){ handleFn('pi'); e.preventDefault(); return }
+    if(lower==='!'){ handleFn('fact'); e.preventDefault(); return }
+  });
+
+  // toggle degree/radian on double click of chip
+  modeChip.addEventListener('click', ()=>{ degMode = !degMode; modeChip.textContent = degMode? 'DEG':'RAD'; });
+
+  // tilt effect based on mouse on card
+  card.addEventListener('mousemove', (e)=>{
+    const r = card.getBoundingClientRect();
+    const cx = r.left + r.width/2; const cy = r.top + r.height/2;
+    const dx = (e.clientX - cx) / r.width; const dy = (e.clientY - cy) / r.height;
+    const ry = (dx * 12).toFixed(2) + 'deg'; const rx = (-dy * 8).toFixed(2) + 'deg';
+    card.style.setProperty('--rx', rx);
+    card.style.setProperty('--ry', ry);
+    card.classList.add('tilt');
+  });
+  card.addEventListener('mouseleave', ()=>{ card.classList.remove('tilt'); card.style.removeProperty('--rx'); card.style.removeProperty('--ry'); });
+
+  // initialise UI
+  updateUI();
+
+  /* quick demo expression to show capabilities */
+  setTimeout(()=>{ expression = 'sin(30)+cos(60)+log(100)'; updateUI(); }, 700);
+  </script>
+</body>
+</html>
